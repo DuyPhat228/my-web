@@ -6,7 +6,7 @@
 <title>Duy Phat | Profile</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💜</text></svg>" id="faviconLink" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700;800&family=Sora:wght@500;600;700;800&family=Poppins:wght@300;400;500;600;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Sora:wght@600;700&family=Poppins:wght@400;500;600;900&display=swap" rel="stylesheet">
 <style>
 :root{
   --bg:#0a0a0f;--text:#e7ecf3;--muted:#8b95a7;
@@ -1948,7 +1948,6 @@ body.lv-open{overflow:hidden!important}
     <div id="tab-display" class="admin-tab-section">
       <div class="section-title">🪪 Thông tin hồ sơ</div>
       <div class="field"><label>Tên hiển thị</label><input type="text" id="f-name" /></div>
-      <div class="field"><label>🏷️ Tiêu đề tab trình duyệt</label><input type="text" id="f-tabTitle" maxlength="60" placeholder="{name} | Profile" /><div class="hint" style="margin-top:6px">Chữ hiện trên tab trình duyệt (chạy hiệu ứng gõ chữ). Dùng <b>{name}</b> để chèn Tên hiển thị. Để trống = <b>{name} | Profile</b>.</div></div>
       <div class="field"><label>Bio (Giới thiệu)</label><input type="text" id="f-bio" /></div>
       <div class="field">
         <label>✍️ Hiệu ứng tên</label>
@@ -2531,7 +2530,7 @@ const DEFAULT_CONFIG={
   tiltOn:true,tiltStrength:10,
   clickSound:"",clickVolume:50,clickSoundOn:true,
   avatarStyle:"dreamy",frameStyle:"none",
-  tabTitle:"",discordUserId:"1530181980946432061",discordLastSeen:0,viewsAdjust:0,adminPassword:"22082013",
+  discordUserId:"1530181980946432061",discordLastSeen:0,viewsAdjust:0,adminPassword:"22082013",
   favicon:"",music:[],
   socials:[
     {icon:"roblox",url:"https://roblox.com/users/5286116600/profile"},
@@ -2569,12 +2568,26 @@ async function loadConfig(){
   const base={...DEFAULT_CONFIG};
   let cloudOK=false;
   const cloudUrl=getCloudUrl();
+  const CACHE_KEY="cloud_cache_v1";
   if(cloudUrl){
-    try{
-      const sep=cloudUrl.includes('?')?'&':'?';
-      const ac=new AbortController();const to=setTimeout(()=>ac.abort(),5000);const res=await fetch(cloudUrl+sep+'t='+Date.now(),{headers:{'Accept':'application/json'},cache:'no-store',signal:ac.signal}).finally(()=>clearTimeout(to));
-      if(res.ok){const cloudData=await res.json();if(cloudData&&typeof cloudData==='object'){Object.assign(base,cloudData);cloudOK=true;console.log('✅ Loaded config from cloud');}}
-    }catch(e){console.warn('⚠️ Cloud fetch failed:',e.message)}
+    /* tải cloud (không abort sớm) rồi lưu cache cho lần sau */
+    const sep=cloudUrl.includes('?')?'&':'?';
+    const ac=new AbortController();const kill=setTimeout(()=>ac.abort(),20000);
+    const fetchCloud=fetch(cloudUrl+sep+'t='+Date.now(),{headers:{'Accept':'application/json'},cache:'no-store',signal:ac.signal})
+      .then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
+      .then(d=>{if(d&&typeof d==='object'){try{localStorage.setItem(CACHE_KEY,JSON.stringify(d))}catch(e){}return d}return null})
+      .catch(e=>{console.warn('⚠️ Cloud fetch failed:',e.message);return null})
+      .finally(()=>clearTimeout(kill));
+    let cached=null;
+    try{const c=localStorage.getItem(CACHE_KEY);if(c)cached=JSON.parse(c)}catch(e){}
+    if(cached&&typeof cached==='object'){
+      /* có cache -> hiện web ngay, cloud cập nhật ngầm cho lần sau */
+      Object.assign(base,cached);cloudOK=true;
+    }else{
+      /* khách lần đầu: chờ cloud tối đa 3 giây, quá thì dùng mặc định (cloud tải xong vẫn lưu cache) */
+      const d=await Promise.race([fetchCloud,new Promise(r=>setTimeout(()=>r(null),3000))]);
+      if(d){Object.assign(base,d);cloudOK=true}
+    }
   }
   sanitizeAssets(base);
   migrateConfig(base);
@@ -2747,7 +2760,7 @@ async function applyConfig(){
   const dot=document.getElementById("cursor-dot");
   dot.style.width=CONFIG.cursorDotSize+"px";dot.style.height=CONFIG.cursorDotSize+"px";
   if(CONFIG.cursorImage){const u=assetURLs.cursorImage||(CONFIG.cursorImage!==IDB_MARK?CONFIG.cursorImage:"");if(u){dot.style.backgroundImage=`url("${u}")`;dot.style.boxShadow="none"}else{dot.style.backgroundImage="";dot.style.boxShadow=`0 0 ${CONFIG.cursorDotGlow}px ${CONFIG.cursorColor},0 0 ${CONFIG.cursorDotGlow*2}px ${CONFIG.cursorColor}`}}else{dot.style.backgroundImage="";dot.style.boxShadow=`0 0 ${CONFIG.cursorDotGlow}px ${CONFIG.cursorColor},0 0 ${CONFIG.cursorDotGlow*2}px ${CONFIG.cursorColor}`}
-  setTabTitle(mainTabTitle());
+  setTabTitle(CONFIG.name+" | Profile");
   const av=assetURLs.avatar||(CONFIG.avatar&&CONFIG.avatar!==IDB_MARK?CONFIG.avatar:"");
   if(av)document.getElementById("mainAvatar").src=av;
   document.getElementById("bio").textContent=CONFIG.bio;
@@ -3290,7 +3303,7 @@ function showCustomPage(idx, item){
 function hideCustomPage(){
   document.getElementById("mainWrapper").style.display = "block";
   document.getElementById("customPage").style.display = "none";
-  setTabTitle(mainTabTitle());
+  setTabTitle(CONFIG.name + " | Profile");
 }
 document.getElementById("contentBackBtn").addEventListener("click", () => {
   window.location.hash = "";
@@ -4056,7 +4069,7 @@ function updateTrailSubPanel(){const style=document.getElementById("f-trailStyle
 function openAdminPanel(){
   const F=id=>document.getElementById(id).value;
   const cu=getCloudUrl();document.getElementById("f-cloudUrl").value=cu;
-  document.getElementById("f-name").value=CONFIG.name;document.getElementById("f-tabTitle").value=CONFIG.tabTitle||"";
+  document.getElementById("f-name").value=CONFIG.name;
   document.getElementById("f-bio").value=CONFIG.bio;
   document.getElementById("f-splashTitle").value=CONFIG.splashTitle||"Hi !";
   document.getElementById("f-splashSubtitle").value=CONFIG.splashSubtitle||"Bấm Đại Chỗ Nào Đi";
@@ -4194,7 +4207,7 @@ document.getElementById("clearMusicBtn").addEventListener("click",async()=>{if(!
 updateAdminToggle();
 function commitFormToConfig(){
   const F=id=>document.getElementById(id).value;
-  CONFIG.name=F("f-name");CONFIG.tabTitle=F("f-tabTitle").trim();
+  CONFIG.name=F("f-name");
   CONFIG.bio=F("f-bio");
   CONFIG.nameEffect=F("f-nameEffect");
   CONFIG.splashTitle=F("f-splashTitle")||"Hi !";
@@ -4275,8 +4288,8 @@ window.addEventListener("resize",()=>{resizeRainCanvas()});
 function setCloudStatus(cls,msg){const el=document.getElementById("cloudStatus");if(!el)return;const colors={ok:"background:rgba(35,165,90,.15);color:#5ddb8a;",err:"background:rgba(242,63,66,.15);color:#f23f42;",wait:"background:rgba(251,191,36,.15);color:#fbbf24;",info:"background:rgba(88,101,242,.15);color:#a5b4fc;"};el.setAttribute("style","font-size:11px;padding:8px 10px;border-radius:8px;line-height:1.5;"+(colors[cls]||colors.info));el.innerHTML=msg.replace(/\n/g,"<br>")}
 function cleanConfigForCloud(cfg){const c={...cfg};const fields=['avatar','banner','bgImage','cursorImage','trailImage','favicon','clickSound','splashIcon'];let stripped=[];fields.forEach(f=>{if(typeof c[f]==='string'&&c[f].startsWith('data:')&&c[f].length>200000){c[f]='';stripped.push(f)}});if(Array.isArray(c.music)){c.music=c.music.filter(m=>{if(m.url===IDB_MARK)return false;if(typeof m.url==='string'&&m.url.startsWith('data:')&&m.url.length>200000)return false;return true})}return{config:c,stripped}}
 document.getElementById("cloudCreateBtn").addEventListener("click",()=>{window.open('https://www.npoint.io/','_blank');setCloudStatus("info","👉 Hướng dẫn:\n1. Bấm 'New'\n2. Save\n3. Copy URL\n4. Dán vào ô trên\n5. Bấm 📤 Đẩy lên")});
-document.getElementById("cloudPushBtn").addEventListener("click",async()=>{const url=document.getElementById("f-cloudUrl").value.trim()||getCloudUrl();if(!url){setCloudStatus("err","❌ Chưa có URL bin.");return}localStorage.setItem(CLOUD_BIN_KEY,url);setCloudStatus("wait","⏳ Đang đẩy...");try{const{config,stripped}=cleanConfigForCloud(CONFIG);const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(config)});if(!res.ok)throw new Error('HTTP '+res.status);let msg="✅ Đã đẩy config lên cloud!";if(stripped.length>0)msg+="\n⚠️ Bỏ qua file >200KB: "+stripped.join(", ");msg+="\n\n👉 URL: "+url;setCloudStatus("ok",msg)}catch(err){setCloudStatus("err","❌ Lỗi: "+err.message)}});
-document.getElementById("cloudPullBtn").addEventListener("click",async()=>{const url=document.getElementById("f-cloudUrl").value.trim()||getCloudUrl();if(!url){setCloudStatus("err","❌ Chưa có URL bin.");return}setCloudStatus("wait","⏳ Đang kéo...");try{const res=await fetch(url,{headers:{'Accept':'application/json'}});if(!res.ok)throw new Error('HTTP '+res.status);const data=await res.json();if(!data||typeof data!=='object')throw new Error("Data rỗng");CONFIG={...DEFAULT_CONFIG,...data};sanitizeAssets(CONFIG);migrateConfig(CONFIG);CONFIG._v=CONFIG_VERSION;localStorage.setItem(CLOUD_BIN_KEY,url);saveConfigToStorage();await applyConfig();if(CONFIG.music&&CONFIG.music.length>0){currentMusicIndex=0;loadMusic(0,false)}fetchDiscordPresence();setCloudStatus("ok","✅ Đã kéo config từ cloud thành công!");setTimeout(()=>location.reload(),800)}catch(err){setCloudStatus("err","❌ Lỗi: "+err.message)}});
+document.getElementById("cloudPushBtn").addEventListener("click",async()=>{const url=document.getElementById("f-cloudUrl").value.trim()||getCloudUrl();if(!url){setCloudStatus("err","❌ Chưa có URL bin.");return}localStorage.setItem(CLOUD_BIN_KEY,url);setCloudStatus("wait","⏳ Đang đẩy...");try{const{config,stripped}=cleanConfigForCloud(CONFIG);const res=await fetchT(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(config)},15000);if(!res.ok)throw new Error('HTTP '+res.status);let msg="✅ Đã đẩy config lên cloud!";if(stripped.length>0)msg+="\n⚠️ Bỏ qua file >200KB: "+stripped.join(", ");msg+="\n\n👉 URL: "+url;setCloudStatus("ok",msg)}catch(err){setCloudStatus("err","❌ Lỗi: "+err.message)}});
+document.getElementById("cloudPullBtn").addEventListener("click",async()=>{const url=document.getElementById("f-cloudUrl").value.trim()||getCloudUrl();if(!url){setCloudStatus("err","❌ Chưa có URL bin.");return}setCloudStatus("wait","⏳ Đang kéo...");try{const res=await fetchT(url,{headers:{'Accept':'application/json'}},15000);if(!res.ok)throw new Error('HTTP '+res.status);const data=await res.json();if(!data||typeof data!=='object')throw new Error("Data rỗng");CONFIG={...DEFAULT_CONFIG,...data};sanitizeAssets(CONFIG);migrateConfig(CONFIG);CONFIG._v=CONFIG_VERSION;localStorage.setItem(CLOUD_BIN_KEY,url);saveConfigToStorage();await applyConfig();if(CONFIG.music&&CONFIG.music.length>0){currentMusicIndex=0;loadMusic(0,false)}fetchDiscordPresence();setCloudStatus("ok","✅ Đã kéo config từ cloud thành công!");setTimeout(()=>location.reload(),800)}catch(err){setCloudStatus("err","❌ Lỗi: "+err.message)}});
 (function injectUrlInputs(){const map={'box-splashIcon':'splashIcon','box-bgImage':'bgImage','box-avatar':'avatar','box-banner':'banner','box-cursorImage':'cursorImage','box-trailImage':'trailImage','box-favicon':'favicon','box-clickSound':'clickSound'};Object.entries(map).forEach(([boxId,key])=>{const box=document.getElementById(boxId);if(!box||box.querySelector('.url-input'))return;const inp=document.createElement('input');inp.type='text';inp.className='url-input';inp.placeholder='🔗 Hoặc dán URL';inp.dataset.target=key;inp.style.cssText='width:100%;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:var(--text);font-family:inherit;font-size:12px;outline:none;margin-top:4px;';const cur=CONFIG[key];if(cur&&cur!==IDB_MARK&&typeof cur==='string'&&!cur.startsWith('data:'))inp.value=cur;const uploadBtn=box.querySelector('.upload-btn');if(uploadBtn)box.insertBefore(inp,uploadBtn);else box.appendChild(inp);inp.addEventListener('change',async()=>{const url=inp.value.trim();if(!url)return;if(CONFIG[key]===IDB_MARK){try{await idbDel(key)}catch(e){};if(assetURLs[key]){URL.revokeObjectURL(assetURLs[key]);delete assetURLs[key]}}CONFIG[key]=url;saveConfigToStorage();await applyConfig();if(key==='favicon')applyFavicon();if(key==='clickSound')refreshClickAudio();if(key==='trailImage')preloadTrailImage();if(key==='splashIcon')applySplashContent();const info=document.getElementById(`info-${key}`);const prev=document.getElementById(`preview-${key}`);const nameEl=document.getElementById(`name-${key}`);const b=document.getElementById(`box-${key}`);if(info)info.style.display='flex';if(prev)prev.src=url;if(nameEl)nameEl.textContent='URL: '+url.slice(0,45)+(url.length>45?'...':'');if(b)b.classList.add('has-file')})})})();
 function renderFriends(){
   const sec  = document.getElementById("friendsSection");
@@ -4773,9 +4786,9 @@ document.addEventListener("mousemove", function showCursorOnce(){
     });
   }
   waitWindowLoad(function(){
-    Promise.all([ waitFonts(), waitBgImage(2500), waitAvatar(2000) ]).then(function(){ setTimeout(markReady, 600); });
+    Promise.all([ waitFonts(), waitBgImage(800), waitAvatar(800) ]).then(function(){ setTimeout(markReady, 150); });
   });
-  setTimeout(markReady, 9000);
+  setTimeout(markReady, 3000);
   const perfStyle = document.createElement('style');
   perfStyle.id = 'perf-boost-style';
   perfStyle.textContent = `.tilt-item{will-change:transform;backface-visibility:hidden}#cursor-dot{will-change:transform}.card{contain:layout paint style}`;
@@ -4942,7 +4955,6 @@ function renderAdminMenuList(){
 })();
 
 /* ===== Tiêu đề tab type-write, last seen, lượt xem ===== */
-function mainTabTitle(){const t=String(CONFIG.tabTitle||"").trim();return(t||"{name} | Profile").replace(/\{name\}/gi,CONFIG.name||"")}
 function setTabTitle(text){
   const S=window.__tt=window.__tt||{text:null,timer:null};
   text=String(text||'');if(S.text===text)return;
@@ -4963,41 +4975,13 @@ function trackSeen(status){
   if(localStorage.getItem('admin_token')==='ok'&&now-(Number(CONFIG.discordLastSeen)||0)>600000){CONFIG.discordLastSeen=now;persistConfig()}
 }
 function showViews(){const el=document.getElementById('viewsCount');if(el)el.textContent=Math.max(0,(window.__viewsLive||0)+(Number(CONFIG.viewsAdjust)||0)).toLocaleString('vi-VN')}
-/* ===== LƯỢT XEM: mỗi trình duyệt = 1 lượt, đếm chung trên server ===== */
 async function loadViews(){
-  const host=(location.hostname||'local').replace(/^www\./,'');
-  const ns=('ds-'+host).replace(/[^a-z0-9-]/gi,'-').toLowerCase(), K='visits';
-  const P=[
-    {id:'cad',hit:'https://api.counterapi.dev/v1/'+ns+'/'+K+'/up',get:'https://api.counterapi.dev/v1/'+ns+'/'+K+'/',read:j=>j&&j.count},
-    {id:'abc',hit:'https://abacus.jasoncameron.dev/hit/'+ns+'/'+K,get:'https://abacus.jasoncameron.dev/get/'+ns+'/'+K,read:j=>j&&j.value}
-  ];
-  const FK='views_counted_v2_', CK='views_cache_v2';
-  const ck=id=>{let v=false;try{v=localStorage.getItem(FK+id)==='1'}catch(e){}return v||document.cookie.indexOf(FK+id+'=1')>-1};
-  const sk=id=>{try{localStorage.setItem(FK+id,'1')}catch(e){}try{document.cookie=FK+id+'=1; max-age=315360000; path=/; SameSite=Lax'}catch(e){}};
-  const call=async(u,rd)=>{
-    const ac=new AbortController(),t=setTimeout(()=>ac.abort(),8000);
-    try{const r=await fetch(u,{cache:'no-store',signal:ac.signal});if(!r.ok)return null;const n=Number(rd(await r.json()));return Number.isFinite(n)?n:null}
-    catch(e){return null}finally{clearTimeout(t)}
-  };
-  const fetchCount=async()=>{
-    const done=P.find(p=>ck(p.id));
-    if(done)return await call(done.get,done.read);          // đã tính lượt rồi -> chỉ đọc số
-    for(const p of P){                                       // chưa tính -> +1 trên server đầu tiên hoạt động
-      const n=await call(p.hit,p.read);
-      if(n!==null){sk(p.id);return n}
-    }
-    return null;
-  };
-  let cached=null;try{const c=Number(localStorage.getItem(CK));if(c>0)cached=c}catch(e){}
-  if(cached!==null){window.__viewsLive=cached;showViews()}
-  let tries=0;
-  const go=async()=>{
-    const n=await fetchCount();
-    if(n!==null){try{localStorage.setItem(CK,n)}catch(e){}window.__viewsLive=n;showViews();return}
-    if(++tries<6)setTimeout(go,Math.min(30000,2000*tries*tries));   // lỗi mạng -> thử lại
-  };
-  window.addEventListener('online',()=>{tries=0;go()},{once:true});
-  go();
+  const ns=('ds-'+(location.hostname||'local')).replace(/[^a-z0-9-]/gi,'-').toLowerCase();
+  let counted=false;try{counted=localStorage.getItem('views_counted_v1')==='1'}catch(e){}
+  let live=null;
+  try{const r=await fetch('https://api.counterapi.dev/v1/'+ns+'/visits/'+(counted?'':'up'));if(r.ok){const j=await r.json();if(typeof j.count==='number'){live=j.count;if(!counted)try{localStorage.setItem('views_counted_v1','1')}catch(e){}}}}catch(e){}
+  if(live===null){live=Number(localStorage.getItem('views_local')||0);if(!counted){live++;try{localStorage.setItem('views_local',live);localStorage.setItem('views_counted_v1','1')}catch(e){}}}
+  window.__viewsLive=live;showViews();
 }
 (function(){
   const vs=document.getElementById('volumeSlider');
@@ -5006,19 +4990,27 @@ async function loadViews(){
 })();
 
 /* ===== ĐỒNG BỘ CLOUD: đẩy lên URL khách đọc + kiểm tra lại ===== */
+async function fetchT(url,opt,ms){
+  const ac=new AbortController();const t=setTimeout(()=>ac.abort(),ms);
+  try{return await fetch(url,{...opt,signal:ac.signal})}finally{clearTimeout(t)}
+}
 async function pushCloud(){
   const urls=[...new Set([EMBEDDED_CLOUD_URL,getCloudUrl()].filter(Boolean))];
   const {config}=cleanConfigForCloud(CONFIG);config._savedAt=Date.now();
-  const body=JSON.stringify(config),out=[];
-  for(const u of urls){
+  const body=JSON.stringify(config);
+  const out=await Promise.all(urls.map(async u=>{
     try{
-      const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body});
+      const r=await fetchT(u,{method:'POST',headers:{'Content-Type':'application/json'},body},10000);
       if(!r.ok)throw new Error('HTTP '+r.status);
-      const c=await fetch(u+(u.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});
+      const c=await fetchT(u+(u.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'},8000);
       const j=await c.json();
-      out.push({u,ok:!!j&&j._savedAt===config._savedAt,err:(j&&j._savedAt===config._savedAt)?'':'đọc lại không khớp'});
-    }catch(e){out.push({u,ok:false,err:e.message})}
-  }
+      const ok=!!j&&j._savedAt===config._savedAt;
+      return {u,ok,err:ok?'':'đọc lại không khớp'};
+    }catch(e){
+      return {u,ok:false,err:e.name==='AbortError'?'quá thời gian chờ (cloud không phản hồi)':e.message};
+    }
+  }));
+  if(out.length&&out.every(x=>x.ok)){try{localStorage.setItem("cloud_cache_v1",JSON.stringify(config))}catch(e){}}
   return out;
 }
 
@@ -5131,7 +5123,6 @@ const lineVal=fn=>el=>{const L=el.value.split('\n');for(let i=0;i<L.length;i++){
 const jsonArr=(e,extra)=>{const v=e.value.trim();if(!v)return '';try{const j=JSON.parse(v);if(!Array.isArray(j))return 'Phải là mảng, ví dụ [ {...}, {...} ]';return extra?extra(j):''}catch(x){return 'JSON chưa đúng: '+x.message}};
 const id17=v=>v&&!/^\d{17,20}$/.test(v);
 const VAL={
-'f-tabTitle':e=>e.value.length>60?'Tối đa 60 ký tự':'',
 'f-name':e=>!e.value.trim()?'Tên hiển thị không được để trống':e.value.length>40?'Tối đa 40 ký tự':'',
 'f-bio':e=>e.value.length>160?'Tối đa 160 ký tự':'',
 'f-splashTitle':e=>e.value.length>30?'Tối đa 30 ký tự':'','f-splashSubtitle':e=>e.value.length>80?'Tối đa 80 ký tự':'','f-fwSmall':e=>e.value.length>60?'Tối đa 60 ký tự':'','f-fwTitle':e=>e.value.length>40?'Tối đa 40 ký tự':'','f-fwWish':e=>e.value.length>140?'Tối đa 140 ký tự':'','f-fwDeco':e=>e.value.length>40?'Tối đa 40 ký tự':'','f-fwText':e=>[...e.value].length>8?'Tối đa 8 ký tự':'',
@@ -5213,7 +5204,7 @@ async function reapply(before){const was=!music.paused,oi=currentMusicIndex;awai
   fetchDiscordPresence();try{initVisualizer()}catch(e){}if(typeof refreshClickAudio==='function')refreshClickAudio();applySplashContent();$('avatarFrame')&&0}
 async function save(){const bad=validateAll();if(bad.length){goto(bad[0]);update();toast('⚠️ Có '+bad.length+' lỗi — sửa các ô màu đỏ rồi lưu lại');return false}
   ADM.busy=true;setIsl('saving','Đang lưu & đồng bộ…');isl.classList.add('show');const before=mlist();
-  try{commitFormToConfig();saveConfigToStorage();const cu=$('f-cloudUrl').value.trim();if(cu){try{localStorage.setItem(CLOUD_BIN_KEY,cu)}catch(e){}}await reapply(before)}catch(e){console.error(e);ADM.busy=false;setIsl('error','Lỗi khi lưu: '+e.message);return false}
+  try{commitFormToConfig();saveConfigToStorage();const cu=$('f-cloudUrl').value.trim();if(cu){try{localStorage.setItem(CLOUD_BIN_KEY,cu)}catch(e){}}await Promise.race([reapply(before),new Promise(r=>setTimeout(()=>{console.warn('reapply timeout');r()},15000))])}catch(e){console.error(e);ADM.busy=false;setIsl('error','Lỗi khi lưu: '+e.message);return false}
   let res=[];try{res=await pushCloud()}catch(e){res=[{ok:false,u:'',err:e.message}]}
   _open();ADM.cfg=clone(CONFIG);ADM.blobs={};afterPopulate();ADM.busy=false;
   const bad2=res.filter(r=>!r.ok);
