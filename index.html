@@ -1948,6 +1948,7 @@ body.lv-open{overflow:hidden!important}
     <div id="tab-display" class="admin-tab-section">
       <div class="section-title">🪪 Thông tin hồ sơ</div>
       <div class="field"><label>Tên hiển thị</label><input type="text" id="f-name" /></div>
+      <div class="field"><label>🏷️ Tiêu đề tab trình duyệt</label><input type="text" id="f-tabTitle" maxlength="60" placeholder="{name} | Profile" /><div class="hint" style="margin-top:6px">Chữ hiện trên tab trình duyệt (chạy hiệu ứng gõ chữ). Dùng <b>{name}</b> để chèn Tên hiển thị. Để trống = <b>{name} | Profile</b>.</div></div>
       <div class="field"><label>Bio (Giới thiệu)</label><input type="text" id="f-bio" /></div>
       <div class="field">
         <label>✍️ Hiệu ứng tên</label>
@@ -2530,7 +2531,7 @@ const DEFAULT_CONFIG={
   tiltOn:true,tiltStrength:10,
   clickSound:"",clickVolume:50,clickSoundOn:true,
   avatarStyle:"dreamy",frameStyle:"none",
-  discordUserId:"1530181980946432061",discordLastSeen:0,viewsAdjust:0,adminPassword:"22082013",
+  tabTitle:"",discordUserId:"1530181980946432061",discordLastSeen:0,viewsAdjust:0,adminPassword:"22082013",
   favicon:"",music:[],
   socials:[
     {icon:"roblox",url:"https://roblox.com/users/5286116600/profile"},
@@ -2746,7 +2747,7 @@ async function applyConfig(){
   const dot=document.getElementById("cursor-dot");
   dot.style.width=CONFIG.cursorDotSize+"px";dot.style.height=CONFIG.cursorDotSize+"px";
   if(CONFIG.cursorImage){const u=assetURLs.cursorImage||(CONFIG.cursorImage!==IDB_MARK?CONFIG.cursorImage:"");if(u){dot.style.backgroundImage=`url("${u}")`;dot.style.boxShadow="none"}else{dot.style.backgroundImage="";dot.style.boxShadow=`0 0 ${CONFIG.cursorDotGlow}px ${CONFIG.cursorColor},0 0 ${CONFIG.cursorDotGlow*2}px ${CONFIG.cursorColor}`}}else{dot.style.backgroundImage="";dot.style.boxShadow=`0 0 ${CONFIG.cursorDotGlow}px ${CONFIG.cursorColor},0 0 ${CONFIG.cursorDotGlow*2}px ${CONFIG.cursorColor}`}
-  setTabTitle(CONFIG.name+" | Profile");
+  setTabTitle(mainTabTitle());
   const av=assetURLs.avatar||(CONFIG.avatar&&CONFIG.avatar!==IDB_MARK?CONFIG.avatar:"");
   if(av)document.getElementById("mainAvatar").src=av;
   document.getElementById("bio").textContent=CONFIG.bio;
@@ -3289,7 +3290,7 @@ function showCustomPage(idx, item){
 function hideCustomPage(){
   document.getElementById("mainWrapper").style.display = "block";
   document.getElementById("customPage").style.display = "none";
-  setTabTitle(CONFIG.name + " | Profile");
+  setTabTitle(mainTabTitle());
 }
 document.getElementById("contentBackBtn").addEventListener("click", () => {
   window.location.hash = "";
@@ -4055,7 +4056,7 @@ function updateTrailSubPanel(){const style=document.getElementById("f-trailStyle
 function openAdminPanel(){
   const F=id=>document.getElementById(id).value;
   const cu=getCloudUrl();document.getElementById("f-cloudUrl").value=cu;
-  document.getElementById("f-name").value=CONFIG.name;
+  document.getElementById("f-name").value=CONFIG.name;document.getElementById("f-tabTitle").value=CONFIG.tabTitle||"";
   document.getElementById("f-bio").value=CONFIG.bio;
   document.getElementById("f-splashTitle").value=CONFIG.splashTitle||"Hi !";
   document.getElementById("f-splashSubtitle").value=CONFIG.splashSubtitle||"Bấm Đại Chỗ Nào Đi";
@@ -4193,7 +4194,7 @@ document.getElementById("clearMusicBtn").addEventListener("click",async()=>{if(!
 updateAdminToggle();
 function commitFormToConfig(){
   const F=id=>document.getElementById(id).value;
-  CONFIG.name=F("f-name");
+  CONFIG.name=F("f-name");CONFIG.tabTitle=F("f-tabTitle").trim();
   CONFIG.bio=F("f-bio");
   CONFIG.nameEffect=F("f-nameEffect");
   CONFIG.splashTitle=F("f-splashTitle")||"Hi !";
@@ -4941,6 +4942,7 @@ function renderAdminMenuList(){
 })();
 
 /* ===== Tiêu đề tab type-write, last seen, lượt xem ===== */
+function mainTabTitle(){const t=String(CONFIG.tabTitle||"").trim();return(t||"{name} | Profile").replace(/\{name\}/gi,CONFIG.name||"")}
 function setTabTitle(text){
   const S=window.__tt=window.__tt||{text:null,timer:null};
   text=String(text||'');if(S.text===text)return;
@@ -4961,13 +4963,41 @@ function trackSeen(status){
   if(localStorage.getItem('admin_token')==='ok'&&now-(Number(CONFIG.discordLastSeen)||0)>600000){CONFIG.discordLastSeen=now;persistConfig()}
 }
 function showViews(){const el=document.getElementById('viewsCount');if(el)el.textContent=Math.max(0,(window.__viewsLive||0)+(Number(CONFIG.viewsAdjust)||0)).toLocaleString('vi-VN')}
+/* ===== LƯỢT XEM: mỗi trình duyệt = 1 lượt, đếm chung trên server ===== */
 async function loadViews(){
-  const ns=('ds-'+(location.hostname||'local')).replace(/[^a-z0-9-]/gi,'-').toLowerCase();
-  let counted=false;try{counted=localStorage.getItem('views_counted_v1')==='1'}catch(e){}
-  let live=null;
-  try{const r=await fetch('https://api.counterapi.dev/v1/'+ns+'/visits/'+(counted?'':'up'));if(r.ok){const j=await r.json();if(typeof j.count==='number'){live=j.count;if(!counted)try{localStorage.setItem('views_counted_v1','1')}catch(e){}}}}catch(e){}
-  if(live===null){live=Number(localStorage.getItem('views_local')||0);if(!counted){live++;try{localStorage.setItem('views_local',live);localStorage.setItem('views_counted_v1','1')}catch(e){}}}
-  window.__viewsLive=live;showViews();
+  const host=(location.hostname||'local').replace(/^www\./,'');
+  const ns=('ds-'+host).replace(/[^a-z0-9-]/gi,'-').toLowerCase(), K='visits';
+  const P=[
+    {id:'cad',hit:'https://api.counterapi.dev/v1/'+ns+'/'+K+'/up',get:'https://api.counterapi.dev/v1/'+ns+'/'+K+'/',read:j=>j&&j.count},
+    {id:'abc',hit:'https://abacus.jasoncameron.dev/hit/'+ns+'/'+K,get:'https://abacus.jasoncameron.dev/get/'+ns+'/'+K,read:j=>j&&j.value}
+  ];
+  const FK='views_counted_v2_', CK='views_cache_v2';
+  const ck=id=>{let v=false;try{v=localStorage.getItem(FK+id)==='1'}catch(e){}return v||document.cookie.indexOf(FK+id+'=1')>-1};
+  const sk=id=>{try{localStorage.setItem(FK+id,'1')}catch(e){}try{document.cookie=FK+id+'=1; max-age=315360000; path=/; SameSite=Lax'}catch(e){}};
+  const call=async(u,rd)=>{
+    const ac=new AbortController(),t=setTimeout(()=>ac.abort(),8000);
+    try{const r=await fetch(u,{cache:'no-store',signal:ac.signal});if(!r.ok)return null;const n=Number(rd(await r.json()));return Number.isFinite(n)?n:null}
+    catch(e){return null}finally{clearTimeout(t)}
+  };
+  const fetchCount=async()=>{
+    const done=P.find(p=>ck(p.id));
+    if(done)return await call(done.get,done.read);          // đã tính lượt rồi -> chỉ đọc số
+    for(const p of P){                                       // chưa tính -> +1 trên server đầu tiên hoạt động
+      const n=await call(p.hit,p.read);
+      if(n!==null){sk(p.id);return n}
+    }
+    return null;
+  };
+  let cached=null;try{const c=Number(localStorage.getItem(CK));if(c>0)cached=c}catch(e){}
+  if(cached!==null){window.__viewsLive=cached;showViews()}
+  let tries=0;
+  const go=async()=>{
+    const n=await fetchCount();
+    if(n!==null){try{localStorage.setItem(CK,n)}catch(e){}window.__viewsLive=n;showViews();return}
+    if(++tries<6)setTimeout(go,Math.min(30000,2000*tries*tries));   // lỗi mạng -> thử lại
+  };
+  window.addEventListener('online',()=>{tries=0;go()},{once:true});
+  go();
 }
 (function(){
   const vs=document.getElementById('volumeSlider');
@@ -5101,6 +5131,7 @@ const lineVal=fn=>el=>{const L=el.value.split('\n');for(let i=0;i<L.length;i++){
 const jsonArr=(e,extra)=>{const v=e.value.trim();if(!v)return '';try{const j=JSON.parse(v);if(!Array.isArray(j))return 'Phải là mảng, ví dụ [ {...}, {...} ]';return extra?extra(j):''}catch(x){return 'JSON chưa đúng: '+x.message}};
 const id17=v=>v&&!/^\d{17,20}$/.test(v);
 const VAL={
+'f-tabTitle':e=>e.value.length>60?'Tối đa 60 ký tự':'',
 'f-name':e=>!e.value.trim()?'Tên hiển thị không được để trống':e.value.length>40?'Tối đa 40 ký tự':'',
 'f-bio':e=>e.value.length>160?'Tối đa 160 ký tự':'',
 'f-splashTitle':e=>e.value.length>30?'Tối đa 30 ký tự':'','f-splashSubtitle':e=>e.value.length>80?'Tối đa 80 ký tự':'','f-fwSmall':e=>e.value.length>60?'Tối đa 60 ký tự':'','f-fwTitle':e=>e.value.length>40?'Tối đa 40 ký tự':'','f-fwWish':e=>e.value.length>140?'Tối đa 140 ký tự':'','f-fwDeco':e=>e.value.length>40?'Tối đa 40 ký tự':'','f-fwText':e=>[...e.value].length>8?'Tối đa 8 ký tự':'',
