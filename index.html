@@ -2506,11 +2506,17 @@ body.splash-on #bg-fx .fx-aurora i,body.splash-on #bg-image,body.splash-on #bg-v
 <button id="admin-toggle" title="Admin">⚙</button>
 
 <script>
-try{if(localStorage.getItem('admin_tmp')==='1'&&!sessionStorage.getItem('admin_alive')){localStorage.removeItem('admin_token');localStorage.removeItem('admin_tmp')}}catch(e){}
+/* ▼▼▼ MỖI WEB CHỈ CẦN ĐỔI DÒNG NÀY: dán link npoint RIÊNG của web đó ▼▼▼ */
 const EMBEDDED_CLOUD_URL = "https://api.npoint.io/ffcd51ab3d4e3e330d46";
+/* ▲▲▲ */
+/* Tách dữ liệu lưu trên trình duyệt theo từng npoint, để các web chung tên miền không lẫn mật khẩu của nhau */
+const SITE_ID=(()=>{const id=EMBEDDED_CLOUD_URL.replace(/\/+$/,'').split('/').pop();return id==='ffcd51ab3d4e3e330d46'?'':'_'+id})();
+if(SITE_ID){const KEYS=['admin_token','admin_tmp','admin_alive','admin_cred','admin_ver','admin_auth','site_config','duyphat_cloud_bin_url','menu_unlocked'];
+['getItem','setItem','removeItem'].forEach(m=>{const f=Storage.prototype[m];Storage.prototype[m]=function(k,...a){return f.call(this,KEYS.includes(k)?k+SITE_ID:k,...a)}})}
+try{if(localStorage.getItem('admin_tmp')==='1'&&!sessionStorage.getItem('admin_alive')){localStorage.removeItem('admin_token');localStorage.removeItem('admin_tmp')}}catch(e){}
 const CLOUD_BIN_KEY = "duyphat_cloud_bin_url";
 function getCloudUrl(){try{return localStorage.getItem(CLOUD_BIN_KEY)||EMBEDDED_CLOUD_URL||""}catch(e){return EMBEDDED_CLOUD_URL||""}}
-const IDB_NAME='duyphat_assets_v1',IDB_STORE='assets',IDB_MARK="__IDB__";let _idb=null;
+const IDB_NAME='duyphat_assets_v1'+SITE_ID,IDB_STORE='assets',IDB_MARK="__IDB__";let _idb=null;
 function idbOpen(){if(_idb)return Promise.resolve(_idb);return new Promise((res,rej)=>{const r=indexedDB.open(IDB_NAME,1);r.onupgradeneeded=()=>{const db=r.result;if(!db.objectStoreNames.contains(IDB_STORE))db.createObjectStore(IDB_STORE)};r.onsuccess=()=>{_idb=r.result;res(_idb)};r.onerror=()=>rej(r.error)})}
 async function idbSet(k,b){const db=await idbOpen();return new Promise((res,rej)=>{const tx=db.transaction(IDB_STORE,'readwrite');tx.objectStore(IDB_STORE).put(b,k);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
 async function idbGet(k){const db=await idbOpen();return new Promise((res,rej)=>{const tx=db.transaction(IDB_STORE,'readonly');const r=tx.objectStore(IDB_STORE).get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
@@ -6760,7 +6766,7 @@ var AdminAuth=(function(){
   }
   /* chỉ ghi riêng phần đăng nhập lên cloud, không đụng cấu hình khác */
   async function publish(auth){
-    const urls=[...new Set([EMBEDDED_CLOUD_URL,getCloudUrl()].filter(Boolean))];
+    const urls=[url()]; /* chỉ ghi vào npoint của chính web này */
     for(let i=0;i<urls.length;i++){
       try{
         const data=await read(urls[i]);data.adminAuth=auth;delete data.adminPassword;
